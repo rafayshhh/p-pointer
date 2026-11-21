@@ -1,0 +1,63 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Virtual Environment
+venv/
+ENV/
+env/
+.venv/
+
+# Local Documentation (stays private per project rules)
+docs/
+
+# Agent runtime directories (screenshots may contain private info)
+screenshots/
+logs/
+
+# Adobe Photoshop files
+*.psd
+*.psb
+
+# Binaries, executables, and lock files
+*.exe
+*.lock
+service.conf.lock
+system.conf.lock
+AnyDesk.exe
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Operating System files
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+*.stackdump
+
+# Editor settings
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
