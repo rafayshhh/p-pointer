@@ -1,10 +1,9 @@
-"""Test script for Step 3: Gemini Computer Use Integration."""
+"""Test script for Step 3: Gemini Computer Use Integration (Interactions API)."""
 
-import os
 import sys
 from src.screen import capture_screen
-from src.agent import request_action, get_api_key
-from src.executor import extract_coordinates
+from src.agent import request_action, get_api_key, get_default_model
+from src.executor import extract_coordinates, has_coordinates, ActionExecutor
 
 
 def main():
@@ -33,11 +32,12 @@ def main():
     print(f"- Logical size:  {log_w}x{log_h} points (used for mouse control)")
 
     # 3. Request action from Gemini
+    active_model = get_default_model()
     instruction = (
         "Look at the screen screenshot. Find the Windows Start button or taskbar "
         "and return a single click action to click it."
     )
-    print(f"\n[3/3] Sending screenshot to Gemini (gemini-3.8-flash)...")
+    print(f"\n[3/3] Sending screenshot to Gemini ({active_model})...")
     print(f"Instruction: \"{instruction}\"")
     print("Waiting for Gemini response...")
 
@@ -45,11 +45,13 @@ def main():
         result = request_action(
             screenshot_path=screenshot_result["path"],
             instruction=instruction,
+            model=active_model,
         )
 
         print("\n" + "=" * 60)
         print("GEMINI RESPONSE RECEIVED")
         print("=" * 60)
+        print(f"Interaction ID: {result.get('interaction_id')} | Status: {result.get('status')}")
 
         if result["text"]:
             print(f"\nModel Explanation / Intent:\n{result['text'].strip()}\n")
@@ -57,20 +59,22 @@ def main():
         actions = result["actions"]
         if actions:
             print(f"Received {len(actions)} proposed action(s):")
-            for idx, action in enumerate(actions, start=1):
-                name = action["name"]
-                args = action["args"]
-                print(f"  Action #{idx}: {name}")
-                for k, v in args.items():
-                    print(f"    - {k}: {v}")
+            with ActionExecutor(dry_run=True) as executor:
+                for idx, action in enumerate(actions, start=1):
+                    name = action["name"]
+                    args = action["args"]
+                    print(f"  Action #{idx}: {name} (call_id={action.get('id')})")
+                    for k, v in args.items():
+                        print(f"    - {k}: {v}")
 
-                # Safely extract and map normalized coordinates to logical screen points
-                norm_x, norm_y = extract_coordinates(args)
-                pixel_x = int((norm_x / 1000.0) * log_w)
-                pixel_y = int((norm_y / 1000.0) * log_h)
-                print(f"    -> Mapped to mouse coordinate: X={pixel_x}, Y={pixel_y}")
+                    if has_coordinates(args):
+                        norm_x, norm_y = extract_coordinates(args)
+                        pixel_x, pixel_y = executor.denormalize_coordinates(norm_x, norm_y, log_w, log_h)
+                        print(f"    -> Mapped to mouse coordinate: X={pixel_x}, Y={pixel_y}")
         else:
-            print("No tool action returned. Model returned text only.")
+            print("No tool action returned.")
+            if result.get("errors"):
+                print(f"API Errors: {result['errors']}")
 
         print("\nSAFETY CHECK: No actual mouse movement or click was performed.")
         print("SUCCESS: Step 3 test complete.")
@@ -78,6 +82,7 @@ def main():
     except Exception as e:
         print(f"\nAPI Request Error: {e}")
         print("Please check your internet connection and API key permissions.")
+        sys.exit(1)
 
 
 if __name__ == "__main__":
