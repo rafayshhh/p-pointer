@@ -3,6 +3,9 @@
 This milestone does not fulfill the entire 15-phase specification. It establishes
 tested provider-independent execution and makes the outstanding scope explicit.
 
+Implementation commit: `b60a21a` — pushed to `origin/main` after fetching and
+verifying that the remote had no newer commits. No force push or history rewrite.
+
 ## Changes
 
 - Added strict provider-neutral desktop actions and official-SDK custom vision

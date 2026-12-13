@@ -13,7 +13,7 @@ Existing source, diagnostics, tests, dependencies, local documentation and histo
 - [x] Optional responsive Qt control center; broader premium UI requirements remain pending.
 - [x] Expanded offline tests and public setup/acceptance/security documentation.
 - [ ] Live acceptance tests A–G (record each result separately).
-- [ ] Commit and synchronize tested milestones.
+- [x] Commit and synchronize this tested foundation milestone (`b60a21a`, pushed to `origin/main`).
 
 ## Remaining scope (do not imply completion)
 Native OpenAI/Claude computer tools, automatic role routing, provider streaming,
