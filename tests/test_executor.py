@@ -213,7 +213,7 @@ class TestActionExecutor(unittest.TestCase):
                 )
                 mock_click.assert_called_with(960, 540)
                 mock_hotkey.assert_called_with("ctrl", "a")
-                mock_write.assert_called_with("Layer 1", interval=0.02)
+                self.assertEqual("".join(c.args[0] for c in mock_write.call_args_list), "Layer 1")
                 mock_press.assert_called_with("enter")
 
     def test_safety_decision_forces_confirmation_even_when_auto_approve(self):

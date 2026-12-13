@@ -81,7 +81,7 @@ class TestMainAgentLoop(unittest.TestCase):
             executor_factory=lambda **kw: mock_executor,
         )
 
-        self.assertEqual(summary["status"], "completed")
+        self.assertEqual(summary["status"], "partially_completed")
         self.assertEqual(summary["steps_executed"], 1)
         self.assertEqual(summary["final_text"], "All done!")
         mock_session.send_function_results.assert_called_once()

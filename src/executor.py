@@ -1,6 +1,7 @@
 """Action execution engine and safety guardrails for P-Pointer."""
 
 import time
+import math
 import pyautogui
 from pynput import keyboard
 
@@ -144,6 +145,7 @@ ACTION_ALIASES: dict[str, str] = {
     "sleep": "wait",
     "take_screenshot": "take_screenshot",
     "screenshot": "take_screenshot",
+    "draw_path": "draw_path",
 }
 
 COORD_ACTIONS = frozenset({
@@ -217,10 +219,10 @@ def extract_coordinates(args: dict) -> tuple[float, float]:
     - Bounding boxes: {'box_2d': [ymin, xmin, ymax, xmax]} -> computes box center
     - Coordinate list/tuple: {'coordinate': [x, y]} or 4-item box
     - Normalized 0.0-1.0 floats: scaled automatically to 0-1000
-    - Fallback: (500.0, 500.0) with an explicit warning.
+    - Missing/malformed targets raise ValueError; never guess the screen center.
     """
     if not isinstance(args, dict):
-        return 500.0, 500.0
+        raise ValueError("Coordinate arguments must be an object")
 
     # 1. Direct coordinate key pairs
     for x_key, y_key in (("x", "y"), ("start_x", "start_y")):
@@ -271,8 +273,7 @@ def extract_coordinates(args: dict) -> tuple[float, float]:
                 except (ValueError, TypeError):
                     pass
 
-    print("[WARN]: Could not find explicit coordinates in action arguments. Defaulting to center (500, 500).")
-    return 500.0, 500.0
+    raise ValueError("No valid explicit coordinates")
 
 
 def extract_destination_coordinates(args: dict) -> tuple[float, float] | None:
@@ -341,6 +342,9 @@ class ActionExecutor:
         self.step_count = 0
         self.aborted = False
         self._listener = None
+        self._held_keys = set()
+        self._held_buttons = set()
+        self.focus_guard = None
         self._start_kill_switch_listener()
 
     def __enter__(self):
@@ -360,6 +364,7 @@ class ActionExecutor:
                 print("[EMERGENCY KILL SWITCH TRIGGERED]: Esc pressed! Halting immediately.")
                 print("!" * 60)
                 self.aborted = True
+                self.release_inputs()
                 return False  # Stop listener
 
         try:
@@ -371,12 +376,37 @@ class ActionExecutor:
 
     def stop(self):
         """Stop background listeners cleanly."""
+        self.release_inputs()
         if self._listener is not None and self._listener.is_alive():
             try:
                 self._listener.stop()
             except Exception:
                 pass
             self._listener = None
+
+    def release_inputs(self):
+        """Release only inputs held by this executor, even with cursor failsafe engaged."""
+        for key in list(getattr(self, "_held_keys", ())):
+            try:
+                pyautogui.keyUp(key, _pause=False)
+            except pyautogui.FailSafeException:
+                pyautogui.platformModule._keyUp(key)
+            finally:
+                self._held_keys.discard(key)
+        for button in list(getattr(self, "_held_buttons", ())):
+            try:
+                pyautogui.mouseUp(button=button, _pause=False)
+            except pyautogui.FailSafeException:
+                x, y = pyautogui.position()
+                pyautogui.platformModule._mouseUp(x, y, button)
+            finally:
+                self._held_buttons.discard(button)
+
+    def _check_input(self):
+        if self.aborted:
+            raise RuntimeError("Input cancelled")
+        if self.focus_guard and not self.focus_guard():
+            raise RuntimeError("Foreground window changed")
 
     def denormalize_coordinates(
         self, norm_x: float, norm_y: float, screen_w: int, screen_h: int
@@ -425,7 +455,9 @@ class ActionExecutor:
             print(f"[LIMIT REACHED]: Maximum step limit of {self.max_steps} reached. Stopping.")
             return {"status": "step_limit_reached"}
 
-        raw_name = action.get("name", "click")
+        if not isinstance(action, dict) or not isinstance(action.get("args", {}), dict):
+            return {"status": "invalid_action"}
+        raw_name = action.get("name", "")
         canonical_key = str(raw_name).strip().lower().replace("-", "_")
         name = ACTION_ALIASES.get(canonical_key)
         args = action.get("args", {}) or {}
@@ -433,6 +465,25 @@ class ActionExecutor:
         if name is None:
             print(f"[UNSUPPORTED]: Action '{raw_name}' is not supported. Refusing unsafe fallback.")
             return {"status": "unsupported_action", "action": raw_name}
+
+        # Missing or non-finite targets must never fall back to a center click.
+        if name in COORD_ACTIONS or has_coordinates(args):
+            if not has_coordinates(args):
+                return {"status": "invalid_action", "error": "Missing target coordinates"}
+            try:
+                coords = extract_coordinates(args)
+                if not all(math.isfinite(v) and 0 <= v <= 1000 for v in coords):
+                    return {"status": "invalid_action", "error": "Invalid coordinates"}
+                if ("x" in args or "y" in args) and not all(k in args and isinstance(args[k], (int, float)) and not isinstance(args[k], bool) for k in ("x", "y")):
+                    return {"status": "invalid_action", "error": "Invalid coordinate pair"}
+            except (TypeError, ValueError):
+                return {"status": "invalid_action"}
+        if name == "drag_and_drop" and extract_destination_coordinates(args) is None:
+            return {"status": "invalid_action", "error": "Missing drag destination"}
+        if name in {"press_key", "key_down", "key_up", "hotkey"}:
+            keys = parse_hotkey_keys(args.get("keys", args.get("shortcut", []))) if name == "hotkey" else [normalize_key(args.get("key", ""))]
+            if not keys or any(not pyautogui.isValidKey(k) for k in keys):
+                return {"status": "invalid_action", "error": "Invalid key"}
 
         # Check Gemini safety_decision contract
         safety_decision = args.get("safety_decision")
@@ -517,6 +568,7 @@ class ActionExecutor:
 
         # Perform physical action with PyAutoGUI failsafe protection
         try:
+            self._check_input()
             result = self._dispatch_physical_action(name, args, pixel_x, pixel_y, dest_pixel)
             if safety_ack:
                 result["safety_acknowledgement"] = True
@@ -526,10 +578,12 @@ class ActionExecutor:
             print("[FAILSAFE TRIGGERED]: Mouse was moved to a screen corner! Aborted safely.")
             print("!" * 60)
             self.aborted = True
+            self.release_inputs()
             return {"status": "failsafe_triggered"}
         except Exception as e:
-            print(f"\n[ERROR]: Failed to execute action '{name}': {e}")
-            return {"status": "error", "action": name, "error": str(e)}
+            self.release_inputs()
+            print(f"\n[ERROR]: Failed to execute action '{name}'.")
+            return {"status": "error", "action": name, "error": "Input failed or foreground changed"}
 
     def _simulate_action_description(
         self,
@@ -621,7 +675,9 @@ class ActionExecutor:
         if not text:
             return
         if text.isascii() and "\n" not in text:
-            pyautogui.write(text, interval=0.02)
+            for character in text:
+                self._check_input()
+                pyautogui.write(character, interval=0.02)
             return
         if pyperclip is not None:
             previous_clipboard = None
@@ -631,7 +687,9 @@ class ActionExecutor:
                 previous_clipboard = None
             try:
                 pyperclip.copy(text)
+                self._check_input()
                 pyautogui.hotkey("ctrl", "v")
+                time.sleep(0.15)
             finally:
                 if previous_clipboard is not None:
                     try:
@@ -639,14 +697,7 @@ class ActionExecutor:
                     except Exception:
                         pass
             return
-        # Fallback if pyperclip unavailable: type line-by-line ASCII characters
-        lines = text.split("\n")
-        for idx, line in enumerate(lines):
-            ascii_line = line.encode("ascii", errors="ignore").decode("ascii")
-            if ascii_line:
-                pyautogui.write(ascii_line, interval=0.02)
-            if idx < len(lines) - 1:
-                pyautogui.press("enter")
+        raise RuntimeError("Clipboard support is required for Unicode or multiline text")
 
     def _dispatch_physical_action(
         self,
@@ -661,36 +712,43 @@ class ActionExecutor:
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
+            self._check_input()
             pyautogui.click(pixel_x, pixel_y)
 
         elif name == "right_click":
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
+            self._check_input()
             pyautogui.rightClick(pixel_x, pixel_y)
 
         elif name == "double_click":
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
+            self._check_input()
             pyautogui.doubleClick(pixel_x, pixel_y)
 
         elif name == "triple_click":
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
+            self._check_input()
             pyautogui.tripleClick(pixel_x, pixel_y)
 
         elif name == "middle_click":
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
+            self._check_input()
             pyautogui.middleClick(pixel_x, pixel_y)
 
         elif name == "mouse_down":
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
+            self._held_buttons.add("left")
+            self._check_input()
             pyautogui.mouseDown(x=pixel_x, y=pixel_y, button="left")
 
         elif name == "mouse_up":
@@ -698,6 +756,7 @@ class ActionExecutor:
             if self.aborted:
                 return {"status": "aborted"}
             pyautogui.mouseUp(x=pixel_x, y=pixel_y, button="left")
+            self._held_buttons.discard("left")
 
         elif name == "move":
             pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
@@ -713,7 +772,12 @@ class ActionExecutor:
                 pyautogui.moveTo(pixel_x, pixel_y, duration=0.4)
             if self.aborted:
                 return {"status": "aborted"}
-            pyautogui.dragTo(dest_pixel[0], dest_pixel[1], duration=0.6, button="left")
+            self._held_buttons.add("left")
+            try:
+                self._check_input()
+                pyautogui.dragTo(dest_pixel[0], dest_pixel[1], duration=0.6, button="left")
+            finally:
+                self.release_inputs()
 
         elif name == "type":
             if pixel_x is not None and pixel_y is not None:
@@ -724,6 +788,7 @@ class ActionExecutor:
                 return {"status": "aborted"}
 
             if args.get("clear_before_typing"):
+                self._check_input()
                 pyautogui.hotkey("ctrl", "a")
                 pyautogui.press("backspace")
 
@@ -731,6 +796,7 @@ class ActionExecutor:
             self._type_text_safely(text)
 
             if args.get("press_enter"):
+                self._check_input()
                 pyautogui.press("enter")
 
         elif name == "press_key":
@@ -740,10 +806,12 @@ class ActionExecutor:
         elif name == "key_down":
             key = normalize_key(args.get("key", "shift"))
             pyautogui.keyDown(key)
+            self._held_keys.add(key)
 
         elif name == "key_up":
             key = normalize_key(args.get("key", "shift"))
             pyautogui.keyUp(key)
+            self._held_keys.discard(key)
 
         elif name == "hotkey":
             key_list = parse_hotkey_keys(args.get("keys", args.get("shortcut", [])))
@@ -755,6 +823,7 @@ class ActionExecutor:
             if pixel_x is not None and pixel_y is not None:
                 pyautogui.moveTo(pixel_x, pixel_y, duration=0.3)
             axis, clicks = compute_scroll_parameters(args)
+            self._check_input()
             if axis == "horizontal":
                 pyautogui.hscroll(clicks)
             else:
@@ -762,7 +831,29 @@ class ActionExecutor:
 
         elif name == "wait":
             secs = float(args.get("seconds", args.get("duration", 1.0)))
-            time.sleep(max(0.0, secs))
+            if not math.isfinite(secs) or not 0 <= secs <= 5:
+                raise ValueError("Wait must be between zero and five seconds")
+            deadline = time.monotonic() + secs
+            while time.monotonic() < deadline:
+                self._check_input()
+                time.sleep(min(.05, max(0, deadline - time.monotonic())))
+
+        elif name == "draw_path":
+            points = args.get("points", [])
+            if not 2 <= len(points) <= 200 or any(len(p) != 2 or any(type(n) is not int or not 0 <= n <= 999 for n in p) for p in points):
+                raise ValueError("Invalid drawing path")
+            width, height = pyautogui.size()
+            mapped = [self.denormalize_coordinates(*point, width, height) for point in points]
+            pyautogui.moveTo(*mapped[0])
+            self._check_input()
+            self._held_buttons.add("left")
+            try:
+                pyautogui.mouseDown(button="left")
+                for point in mapped[1:]:
+                    self._check_input()
+                    pyautogui.moveTo(*point, duration=.05)
+            finally:
+                self.release_inputs()
 
         elif name == "take_screenshot":
             # Handled naturally by the capture step in the agent loop

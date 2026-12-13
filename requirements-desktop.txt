@@ -1,0 +1,4 @@
+-r requirements.txt
+PySide6-Essentials>=6.8,<7
+sounddevice>=0.5,<1
+keyring>=25,<27

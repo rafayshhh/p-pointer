@@ -58,7 +58,7 @@ def run_agent_loop(
     print(f"- Instruction:    {instruction}")
     print("- Guardrails:     Esc kill-switch & corner failsafe ACTIVE")
     print("=" * 60)
-    logger.info("Session started | model=%s | dry_run=%s | max_steps=%s | goal=%s", active_model, dry_run, max_steps, instruction)
+    logger.info("Session started | model=%s | dry_run=%s | max_steps=%s", active_model, dry_run, max_steps)
 
     shot_path = "screenshots/turn_0.png" if save_screenshots else None
     capture = capture_fn(output_path=shot_path)
@@ -87,7 +87,6 @@ def run_agent_loop(
             print(f"\n=== Turn {turn} ===")
             if response.get("text"):
                 print(f"[Model]: {response['text']}")
-                logger.info("Turn %d model text: %s", turn, response["text"])
 
             actions = response.get("actions") or []
             if not actions:
@@ -95,7 +94,12 @@ def run_agent_loop(
                     print(f"[API Errors]: {response['errors']}")
                     final_status = "api_error"
                 else:
-                    print("\n[DONE]: Agent completed without requesting further UI actions.")
+                    print("\n[UNVERIFIED]: No further actions; task outcome needs verification.")
+                    final_status = "partially_completed" if steps_executed else "blocked"
+                break
+
+            if len(actions) > 1:
+                final_status = "blocked_action_batch"
                 break
 
             action_results = []
@@ -163,13 +167,20 @@ def run_agent_loop(
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="P-Pointer: Safe Autonomous Windows Desktop Agent powered by Gemini Computer Use."
+        description="P-Pointer: supervised Windows desktop control with Gemini, Claude or OpenAI."
     )
     parser.add_argument(
         "instruction",
         nargs="?",
         help="Natural-language instruction for the desktop task.",
     )
+    parser.add_argument("--provider", choices=["gemini", "claude", "openai"], default="gemini")
+    parser.add_argument("--allow-window", action="append", default=[], help="Allowed foreground title substring; repeat for multiple windows")
+    parser.add_argument("--max-seconds", type=float, default=900)
+    parser.add_argument("--max-tokens", type=int, default=100000)
+    parser.add_argument("--photoshop", action="store_true", help="Add physical Photoshop workflow guidance")
+    parser.add_argument("--gui", action="store_true", help="Open the optional PySide6 interface")
+    parser.add_argument("--start-delay", type=float, default=5, help="Seconds to restore the permitted foreground before capture")
     parser.add_argument(
         "--live",
         action="store_true",
@@ -178,36 +189,36 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--auto-approve",
         action="store_true",
-        help="Skip per-action y/n confirmation in --live mode (Gemini safety_decision still prompts).",
+        help="Deprecated legacy option; rejected by the guarded engine.",
     )
     parser.add_argument(
         "--max-steps",
         type=int,
-        default=5,
-        help="Maximum number of actions allowed per session (default: 5).",
+        default=100,
+        help="Maximum number of actions allowed per session (default: 100).",
     )
     parser.add_argument(
         "--model",
         type=str,
         default=None,
-        help="Gemini model override (default: GEMINI_MODEL or gemini-4-hydrogen).",
+        help="Provider model ID (otherwise uses the provider's environment setting).",
     )
     parser.add_argument(
         "--thinking-level",
         choices=["low", "medium", "high", "xhigh"],
         default=None,
-        help="Reasoning depth for Gemini 4 Computer Use (default: medium).",
+        help="Legacy Gemini native-session setting; not used by custom vision tools.",
     )
     parser.add_argument(
         "--delay",
         type=float,
         default=0.8,
-        help="Delay in seconds after executing an action before re-capturing screen (default: 0.8).",
+        help="Legacy-loop delay; the guarded engine observes each action immediately.",
     )
     parser.add_argument(
         "--save-screenshots",
         action="store_true",
-        help="Save per-turn PNG screenshots into screenshots/ for debugging.",
+        help="Legacy persistence option; rejected by the guarded engine.",
     )
     return parser
 
@@ -215,6 +226,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main() -> int:
     parser = build_arg_parser()
     args = parser.parse_args()
+    if args.gui:
+        from src.desktop_ui import launch
+        return launch()
     if args.max_steps < 1:
         parser.error("--max-steps must be at least 1.")
 
@@ -229,23 +243,44 @@ def main() -> int:
         return 1
 
     try:
-        summary = run_agent_loop(
-            instruction=instruction,
-            dry_run=not args.live,
-            auto_approve=args.auto_approve,
-            max_steps=args.max_steps,
-            model=args.model,
-            thinking_level=args.thinking_level,
-            delay=args.delay,
-            save_screenshots=args.save_screenshots,
-        )
-        print(f"\nSession Summary: status={summary['status']}, steps={summary['steps_executed']}")
-        return 0
+        from src.providers import Session
+        from src.task_engine import TaskEngine, Budget
+        from src.photoshop import WORKFLOW
+        if not args.allow_window:
+            parser.error("Specify --allow-window for each permitted application title")
+        if args.auto_approve:
+            parser.error("The guarded engine requires review of physical actions; --auto-approve is legacy-only")
+        if args.save_screenshots:
+            parser.error("The guarded engine keeps screenshots in memory; persistence is not enabled")
+        provider = Session(args.provider, args.model or (get_default_model() if args.provider == "gemini" else None))
+        if args.photoshop:
+            instruction += "\n" + WORKFLOW
+        def confirm(action):
+            print(f"\n{action.intent}\nExpected: {action.expected_result}\nTarget: {action.target_window}")
+            print(action.model_dump(exclude_none=True))
+            approved = input("Approve this physical action? [y/N] ").strip().lower() == "y"
+            if approved:
+                print("Restore the permitted target window within 5 seconds.")
+                time.sleep(5)
+            return approved
+        if not 0 <= args.start_delay <= 30:
+            parser.error("--start-delay must be between 0 and 30 seconds")
+        # Validate credentials/dependencies before observing or uploading the screen.
+        provider.client
+        print(f"Restore the permitted target window; capture starts in {args.start_delay:g} seconds.")
+        time.sleep(args.start_delay)
+        with ActionExecutor(dry_run=not args.live, max_steps=args.max_steps) as executor:
+            engine = TaskEngine(provider, executor, args.allow_window,
+                                Budget(args.max_steps, args.max_seconds, args.max_tokens), confirm=confirm,
+                                event=lambda e: print(e.get("text", e.get("intent", "Observed updated screen"))))
+            summary = engine.run(instruction)
+        print(f"\nSession: {summary.status}; actions={summary.actions}; {summary.message}")
+        return 0 if summary.status in {"completed", "dry_run_complete"} else 2
     except ValueError as e:
         print(f"\n[!] Configuration Error:\n{e}")
         return 1
-    except Exception as e:
-        print(f"\n[ERROR]: {e}")
+    except Exception:
+        print("\n[ERROR]: Check provider configuration and installed dependencies.")
         return 1
 
 

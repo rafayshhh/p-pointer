@@ -15,6 +15,9 @@ docs/
 # Agent runtime directories (screenshots may contain private info)
 screenshots/
 logs/
+recordings/
+checkpoints/
+acceptance-output/
 
 # Adobe Photoshop files
 *.psd
