@@ -18,6 +18,7 @@ logs/
 recordings/
 checkpoints/
 acceptance-output/
+.app-data/
 
 # Adobe Photoshop files
 *.psd

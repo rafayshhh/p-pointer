@@ -1,0 +1,23 @@
+{
+  "profiles": {
+    "desktop": {"provider": "openai", "model": "REPLACE_WITH_ACCOUNT_MODEL", "mode": "custom", "capabilities": ["text", "vision", "tools"]}
+  },
+  "routing": "single",
+  "selected": "desktop",
+  "roles": {"planner": "desktop", "executor": "desktop", "creative": "desktop", "evaluation": "desktop"},
+  "authorized_providers": ["openai"],
+  "allow_fallback": false,
+  "allowed_windows": ["Adobe Photoshop"],
+  "max_actions": 100,
+  "max_seconds": 900,
+  "max_tokens": 100000,
+  "max_usd": 5,
+  "reserve_per_request_usd": 0.25,
+  "persist_history": false,
+  "save_screenshots": false,
+  "capture_all_monitors": false,
+  "stream": true,
+  "audio_provider": "windows",
+  "speak_updates": false,
+  "vad": false
+}

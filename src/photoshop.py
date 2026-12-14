@@ -1,6 +1,28 @@
 """Creative workflow guidance for screenshot-grounded physical Photoshop operation."""
 from dataclasses import dataclass, asdict
 import json
+from pydantic import BaseModel, Field
+
+
+class DesignDirection(BaseModel):
+    objective: str
+    audience: str
+    composition: str
+    palette: list[str] = Field(min_length=2, max_length=8)
+    typography: str
+    hierarchy: list[str] = Field(min_length=1, max_length=8)
+    spacing: str
+    asset_requirements: list[str]
+    deliverables: list[str]
+
+
+WORKFLOW_CATEGORIES = {
+    "social_post": (1080, 1350), "story": (1080, 1920), "thumbnail": (1280, 720),
+    "poster": (1080, 1350), "banner": (1920, 640), "advertisement": (1080, 1350),
+    "brand_graphic": (1080, 1080), "app_promo": (1080, 1350), "photo_manipulation": (1920, 1080),
+    "editorial": (1600, 2400), "wallpaper": (2560, 1440), "presentation": (1920, 1080),
+    "gaming_artwork": (1920, 1080),
+}
 
 
 @dataclass

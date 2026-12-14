@@ -36,6 +36,27 @@ class UITests(unittest.TestCase):
         self.assertFalse(window.start_timer.isActive())
         window.close()
 
+    def test_stop_discards_recording_without_transcription(self):
+        window = ControlCenter()
+        recorder = MagicMock()
+        window.recorder = recorder
+        window.record_timer.start(30000)
+        with patch("src.desktop_ui.AudioWorker") as worker:
+            window.stop()
+            worker.assert_not_called()
+        recorder.stop.return_value.close.assert_called_once()
+        self.assertIsNone(window.recorder)
+        self.assertFalse(window.record_timer.isActive())
+        window.close()
+
+    def test_late_transcript_cannot_restart_stopped_task(self):
+        window = ControlCenter()
+        window.stop()
+        with patch.object(window, "start_task") as start:
+            window.transcribed("start")
+            start.assert_not_called()
+        window.close()
+
     def test_event_loop_runs_while_worker_waits(self):
         ticks = []
         timer = QTimer()

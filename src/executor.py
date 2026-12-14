@@ -2,6 +2,8 @@
 
 import time
 import math
+from .geometry import enable_dpi_awareness
+enable_dpi_awareness()
 import pyautogui
 from pynput import keyboard
 
@@ -146,6 +148,8 @@ ACTION_ALIASES: dict[str, str] = {
     "take_screenshot": "take_screenshot",
     "screenshot": "take_screenshot",
     "draw_path": "draw_path",
+    "hold_key": "hold_key",
+    "capture_region": "capture_region",
 }
 
 COORD_ACTIONS = frozenset({
@@ -345,6 +349,7 @@ class ActionExecutor:
         self._held_keys = set()
         self._held_buttons = set()
         self.focus_guard = None
+        self.viewport = None
         self._start_kill_switch_listener()
 
     def __enter__(self):
@@ -416,6 +421,8 @@ class ActionExecutor:
         Protects against false-positive failsafe triggers by slightly offsetting
         coordinates if they land directly on PyAutoGUI's corner failsafe points.
         """
+        if self.viewport is not None:
+            return self.viewport.to_desktop(norm_x, norm_y)
         pixel_x = int((norm_x / 1000.0) * screen_w)
         pixel_y = int((norm_y / 1000.0) * screen_h)
 
@@ -569,7 +576,24 @@ class ActionExecutor:
         # Perform physical action with PyAutoGUI failsafe protection
         try:
             self._check_input()
-            result = self._dispatch_physical_action(name, args, pixel_x, pixel_y, dest_pixel)
+            modifiers = [normalize_key(k) for k in args.get("modifiers", [])]
+            repeat = args.get("repeat", 1)
+            if type(repeat) is not int or not 1 <= repeat <= 20:
+                raise ValueError("Invalid repeat count")
+            if any(k not in {"ctrl", "alt", "shift"} for k in modifiers):
+                raise ValueError("Invalid modifier")
+            try:
+                for key in modifiers:
+                    self._held_keys.add(key)
+                    pyautogui.keyDown(key)
+                for _ in range(repeat):
+                    self._check_input()
+                    result = self._dispatch_physical_action(name, args, pixel_x, pixel_y, dest_pixel)
+                    if result["status"] != "executed": break
+            finally:
+                for key in modifiers:
+                    pyautogui.keyUp(key)
+                    self._held_keys.discard(key)
             if safety_ack:
                 result["safety_acknowledgement"] = True
             return result
@@ -775,7 +799,13 @@ class ActionExecutor:
             self._held_buttons.add("left")
             try:
                 self._check_input()
-                pyautogui.dragTo(dest_pixel[0], dest_pixel[1], duration=0.6, button="left")
+                origin = (pixel_x, pixel_y) if pixel_x is not None else pyautogui.position()
+                pyautogui.mouseDown(button="left", _pause=False)
+                for step in range(1, 31):
+                    self._check_input()
+                    point = tuple(round(origin[i] + (dest_pixel[i] - origin[i]) * step / 30) for i in (0, 1))
+                    pyautogui.moveTo(*point, _pause=False)
+                    time.sleep(.02)
             finally:
                 self.release_inputs()
 
@@ -842,7 +872,7 @@ class ActionExecutor:
             points = args.get("points", [])
             if not 2 <= len(points) <= 200 or any(len(p) != 2 or any(type(n) is not int or not 0 <= n <= 999 for n in p) for p in points):
                 raise ValueError("Invalid drawing path")
-            width, height = pyautogui.size()
+            width, height = (self.viewport.width, self.viewport.height) if self.viewport else pyautogui.size()
             mapped = [self.denormalize_coordinates(*point, width, height) for point in points]
             pyautogui.moveTo(*mapped[0])
             self._check_input()
@@ -858,6 +888,25 @@ class ActionExecutor:
         elif name == "take_screenshot":
             # Handled naturally by the capture step in the agent loop
             pass
+
+        elif name == "capture_region":
+            pass  # The task engine crops the full-resolution observation.
+
+        elif name == "hold_key":
+            keys = parse_hotkey_keys(args.get("keys", []))
+            duration = float(args.get("seconds", 0))
+            if not keys or any(not pyautogui.isValidKey(k) for k in keys) or not 0 <= duration <= 5:
+                raise ValueError("Invalid bounded key hold")
+            try:
+                for key in keys:
+                    self._held_keys.add(key)
+                    pyautogui.keyDown(key)
+                deadline = time.monotonic() + duration
+                while time.monotonic() < deadline:
+                    self._check_input()
+                    time.sleep(.02)
+            finally:
+                self.release_inputs()
 
         print(f"Action '{name}' executed successfully.")
         return {

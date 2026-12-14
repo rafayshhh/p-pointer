@@ -181,6 +181,17 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--photoshop", action="store_true", help="Add physical Photoshop workflow guidance")
     parser.add_argument("--gui", action="store_true", help="Open the optional PySide6 interface")
     parser.add_argument("--start-delay", type=float, default=5, help="Seconds to restore the permitted foreground before capture")
+    parser.add_argument("--config", help="Validated settings JSON with model profiles and explicit provider consent")
+    parser.add_argument("--native", action="store_true", help="Use native computer tools with an explicitly selected compatible model")
+    parser.add_argument("--stream", action="store_true", help="Stream public provider text")
+    parser.add_argument("--max-usd", type=float, help="Local request-admission spending limit (not an account billing cap)")
+    parser.add_argument("--reserve-usd", type=float, default=.25, help="Conservative per-request reservation")
+    parser.add_argument("--history", action="store_true", help="Opt into DPAPI-encrypted task checkpoints")
+    parser.add_argument("--resume", help="Resume an encrypted task ID; preserves cumulative budgets")
+    parser.add_argument("--all-monitors", action="store_true", help="Capture and control the full virtual desktop")
+    parser.add_argument("--list-windows", action="store_true", help="List visible windows without capturing")
+    parser.add_argument("--list-models", action="store_true", help="Query selected provider's model catalog without screenshots")
+    parser.add_argument("--verify-output", action="append", default=[], help="Inspect a user-specified output file before completion review")
     parser.add_argument(
         "--live",
         action="store_true",
@@ -218,7 +229,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--save-screenshots",
         action="store_true",
-        help="Legacy persistence option; rejected by the guarded engine.",
+        help="Opt into local screenshot persistence.",
     )
     return parser
 
@@ -226,13 +237,22 @@ def build_arg_parser() -> argparse.ArgumentParser:
 def main() -> int:
     parser = build_arg_parser()
     args = parser.parse_args()
+    if args.list_windows:
+        from src.windows import discover
+        for window in discover(): print(f"{window.handle}: {window.title}")
+        return 0
+    if args.list_models:
+        from src.providers import Session
+        session = Session(args.provider, args.model or "catalog-only")
+        for model in session.models(): print(model)
+        return 0
     if args.gui:
         from src.desktop_ui import launch
         return launch()
     if args.max_steps < 1:
         parser.error("--max-steps must be at least 1.")
 
-    instruction = args.instruction
+    instruction = args.instruction or ("Resume saved task" if args.resume else None)
     if not instruction:
         try:
             instruction = input("Enter instruction for P-Pointer: ").strip()
@@ -243,16 +263,21 @@ def main() -> int:
         return 1
 
     try:
-        from src.providers import Session
-        from src.task_engine import TaskEngine, Budget
+        from src.config import Settings, ModelProfile, load_settings
+        from src.runtime import Runtime
         from src.photoshop import WORKFLOW
-        if not args.allow_window:
+        settings = load_settings(args.config) if args.config else Settings(
+            profiles={"selected": ModelProfile(provider=args.provider,
+                model=args.model or (get_default_model() if args.provider == "gemini" else os.getenv({"openai": "OPENAI_MODEL", "claude": "ANTHROPIC_MODEL"}[args.provider], "")),
+                mode="native" if args.native else "custom")}, selected="selected",
+            authorized_providers={args.provider}, allowed_windows=args.allow_window,
+            max_actions=args.max_steps, max_seconds=args.max_seconds, max_tokens=args.max_tokens,
+            max_usd=args.max_usd, reserve_per_request_usd=args.reserve_usd, persist_history=args.history,
+            capture_all_monitors=args.all_monitors, stream=args.stream, save_screenshots=args.save_screenshots)
+        if not settings.allowed_windows:
             parser.error("Specify --allow-window for each permitted application title")
         if args.auto_approve:
             parser.error("The guarded engine requires review of physical actions; --auto-approve is legacy-only")
-        if args.save_screenshots:
-            parser.error("The guarded engine keeps screenshots in memory; persistence is not enabled")
-        provider = Session(args.provider, args.model or (get_default_model() if args.provider == "gemini" else None))
         if args.photoshop:
             instruction += "\n" + WORKFLOW
         def confirm(action):
@@ -266,13 +291,20 @@ def main() -> int:
         if not 0 <= args.start_delay <= 30:
             parser.error("--start-delay must be between 0 and 30 seconds")
         # Validate credentials/dependencies before observing or uploading the screen.
-        provider.client
+        def progress(event):
+            if event.get("type") == "route": print(f"Route: {event['role']} → {event['provider']} / {event['model']}")
+            elif event.get("type") == "plan": print("Milestones: " + "; ".join(event["plan"]["milestones"]))
+            elif event.get("text") or event.get("intent"): print(event.get("text") or event["intent"])
+        runtime = Runtime(settings, creative=args.photoshop, event=progress, resume_id=args.resume)
+        def verify(shot, message):
+            from src.verification import inspect_output
+            for path in args.verify_output: print(inspect_output(path))
+            return input("Inspect the application and outputs. Does the requested outcome fully match? [y/N] ").strip().lower() == "y"
         print(f"Restore the permitted target window; capture starts in {args.start_delay:g} seconds.")
         time.sleep(args.start_delay)
-        with ActionExecutor(dry_run=not args.live, max_steps=args.max_steps) as executor:
-            engine = TaskEngine(provider, executor, args.allow_window,
-                                Budget(args.max_steps, args.max_seconds, args.max_tokens), confirm=confirm,
-                                event=lambda e: print(e.get("text", e.get("intent", "Observed updated screen"))))
+        with ActionExecutor(dry_run=not args.live, max_steps=settings.max_actions) as executor:
+            engine = runtime.engine(executor, confirm=confirm, event=progress,
+                                    verify_outcome=verify if args.live else None)
             summary = engine.run(instruction)
         print(f"\nSession: {summary.status}; actions={summary.actions}; {summary.message}")
         return 0 if summary.status in {"completed", "dry_run_complete"} else 2

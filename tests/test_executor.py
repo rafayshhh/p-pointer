@@ -158,6 +158,8 @@ class TestActionExecutor(unittest.TestCase):
             with (
                 patch("src.executor.pyautogui.moveTo") as mock_move,
                 patch("src.executor.pyautogui.dragTo") as mock_drag,
+                patch("src.executor.pyautogui.mouseDown"),
+                patch("src.executor.pyautogui.mouseUp"),
                 patch("src.executor.pyautogui.scroll") as mock_scroll,
                 patch("src.executor.pyautogui.hscroll") as mock_hscroll,
                 patch("src.executor.pyautogui.press") as mock_press,
@@ -172,8 +174,9 @@ class TestActionExecutor(unittest.TestCase):
                     prompt_confirm=False,
                 )
                 self.assertEqual(res_drag["status"], "executed")
-                mock_move.assert_called_with(192, 216, duration=0.4)
-                mock_drag.assert_called_with(960, 540, duration=0.6, button="left")
+                mock_move.assert_any_call(192, 216, duration=0.4)
+                mock_move.assert_called_with(960, 540, _pause=False)
+                mock_drag.assert_not_called()
 
                 # 2. scroll up & left
                 executor.execute_single_action(

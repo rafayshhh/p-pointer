@@ -5,6 +5,8 @@ import io
 import os
 import sys
 from PIL import Image, ImageGrab
+from .geometry import enable_dpi_awareness, Viewport
+enable_dpi_awareness()
 import pyautogui
 
 if sys.platform == "win32":
@@ -125,3 +127,28 @@ def capture_screen(output_path: str | None = "screenshots/current_screen.png") -
         "logical_size": (logical_width, logical_height),
         "scale_factors": (scale_x, scale_y),
     }
+
+
+class DesktopCapture:
+    """Physical-pixel capture with explicit geometry. No capture until called."""
+    def __init__(self, all_monitors=False, monitor=1):
+        self.all_monitors, self.monitor = all_monitors, monitor
+
+    def __call__(self, output_path=None):
+        import mss
+        enable_dpi_awareness()
+        with mss.mss() as capture:
+            index = 0 if self.all_monitors else self.monitor
+            if not 0 <= index < len(capture.monitors): raise ValueError("Monitor unavailable")
+            bounds = capture.monitors[index]
+            image = Image.frombytes("RGB", (bounds["width"], bounds["height"]), capture.grab(bounds).rgb)
+        viewport = Viewport(bounds["left"], bounds["top"], bounds["width"], bounds["height"])
+        if output_path:
+            from pathlib import Path
+            path = Path(output_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            image.save(path)
+        position = pyautogui.position()
+        return {"path": output_path, "image": image, "image_size": image.size,
+                "logical_size": image.size, "scale_factors": (1., 1.), "viewport": viewport,
+                "cursor": (position.x - viewport.left, position.y - viewport.top)}

@@ -1,0 +1,10 @@
+{
+  "manifestVersion": 5,
+  "id": "com.ppointer.precision",
+  "name": "P-Pointer Precision",
+  "version": "0.1.0",
+  "main": "index.html",
+  "host": {"app": "PS", "minVersion": "24.2.0"},
+  "entrypoints": [{"type": "panel", "id": "precision", "label": {"default": "P-Pointer Precision"}, "minimumSize": {"width": 300, "height": 300}}],
+  "requiredPermissions": {"localFileSystem": "request"}
+}

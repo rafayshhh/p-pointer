@@ -1,0 +1,8 @@
+{
+  "mode": "hybrid_precision",
+  "operations": [
+    {"operation": "create_document", "name": "P-Pointer Poster", "width": 1080, "height": 1350, "resolution": 72},
+    {"operation": "create_group", "name": "Typography"},
+    {"operation": "create_text", "name": "Editable title", "contents": "CHESS NIGHT", "font_size": 96}
+  ]
+}

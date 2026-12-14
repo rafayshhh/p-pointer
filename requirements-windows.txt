@@ -4,6 +4,7 @@ anyio==4.16.0
 certifi==2026.11.20
 cffi==2.1.1
 charset-normalizer==3.5.2
+comtypes==1.5.0
 cryptography==50.0.2
 distro==1.9.0
 docstring_parser==0.18.0
@@ -43,7 +44,9 @@ PySide6_Pdf==6.12.1.140
 PySide6_WebEngine==6.12.1.140
 python-dotenv==1.2.4
 pytweening==1.2.0
+pywin32==312
 pywin32-ctypes==0.2.3
+pywinauto==0.6.9
 requests==2.34.2
 shiboken6==6.12.1
 six==1.17.0
