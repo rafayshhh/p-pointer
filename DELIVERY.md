@@ -1,67 +1,24 @@
-# P-Pointer 2.0 foundation delivery — 2026-12-13
+# Verified delivery — 2026-12-14
 
-This milestone does not fulfill the entire 15-phase specification. It establishes
-tested provider-independent execution and makes the outstanding scope explicit.
+Continuation adds native OpenAI/Claude/Gemini tool translation, explicit multi-model routing, streaming, milestone/critique workflows, cumulative encrypted recovery, conservative spending reservations, DPI/virtual-desktop mapping, UIA metadata, assets/image-provider adapters, typed UXP precision operations, optional realtime voice, and expanded Qt/CLI controls.
 
-Implementation commit: `b60a21a` — pushed to `origin/main` after fetching and
-verifying that the remote had no newer commits. No force push or history rewrite.
+## Verification
 
-## Changes
+- Python regression suite: 97 tests passed using venv/Scripts/python.exe.
+- Node UXP suite: 2 tests passed; injected modal dispatch and invalid-plan rejection.
+- Real Windows DPAPI round-trip passed; ciphertext contains no plaintext task content.
+- Compileall passed; pip check found no broken requirements.
+- Offscreen Qt render inspected successfully; CLI help, sample settings validation and precision-plan export passed.
+- Mocked providers, audio transports and mouse/keyboard calls do not count as real API, microphone or desktop acceptance.
 
-- Added strict provider-neutral desktop actions and official-SDK custom vision
-  adapters for Claude, OpenAI and Gemini; preserved the original native Gemini API.
-- Added a guarded single-action task engine with foreground/process/pointer checks,
-  fresh observations, pause/replan/resume, cancellation and bounded budgets.
-- Removed malformed-coordinate center-click fallback and false automatic completion;
-  stopped logging goals/model text; added held-input cleanup and Unicode fail-closed behavior.
-- Added physical Photoshop brief/workflow guidance; no creative result is claimed.
-- Added optional Qt control center, explicit voice recording/transcription and a
-  programmatic speech-synthesis API; optional Windows credential storage.
-- Added architecture, security, configuration and acceptance documentation.
+## Physical/live results
 
-## Verification actually performed
+The Notepad retry returned computer-use request timed out: launch_app. A fresh list found no targetable Notepad. No physical typing or saved-file verification is claimed. Photoshop was not detected in the inspected standard locations/processes; provider keys were unavailable. Actual API, Photoshop poster/product design, generated assets, voice recognition and voice-controlled document revision remain blocked. See ACCEPTANCE.md.
 
-| Check | Result |
-|---|---|
-| Baseline offline tests | 28 passed |
-| Expanded offline suite | 55 passed |
-| Python compileall | Passed |
-| pip dependency consistency | Passed; no broken requirements |
-| SDK method availability | OpenAI 3.68.0, Anthropic 1.17.0, Google GenAI 3.6.1 loaded; required methods exist |
-| UI lifecycle/responsiveness | Offscreen Qt tests passed; no startup capture/microphone; worker does not block event loop |
-| UI appearance | Rendered offscreen and visually inspected; explicit Segoe UI loading fixed missing glyphs |
-| Physical Notepad acceptance | Blocked: desktop helper launch failed, no targetable Notepad returned on reinspection |
-| Live provider API tasks | Blocked: no provider API keys configured |
-| Photoshop acceptance B–D | Blocked: Photoshop not detected in checked locations, credentials/assets absent |
-| Live voice/revision | Blocked: credentials/Photoshop absent; microphone was not activated |
+## Configuration required
 
-No mocked call is counted as physical input. No PSD, poster or advertisement was
-created. No live screenshot was uploaded to an AI provider during development.
+Install the appropriate requirements, configure only intended provider keys through the vault/environment, select compatible account models, authorize routes, set permitted windows and budgets. Audio/image utilities require their respective configured models. History and screenshot persistence are separate opt-ins. Photoshop precision requires manual UXP panel installation and reviewed plan loading.
 
-## Models and configuration
+Local spending caps are conservative request-admission estimates, not remote billing guarantees. Output file metadata does not certify editable PSD layers or professional design quality.
 
-The guarded engine uses **custom tools**, not native Claude/OpenAI computer-use
-schemas. Select an account-available vision/function-calling model with
-`ANTHROPIC_MODEL` or `OPENAI_MODEL`. The Gemini CLI retains `gemini-4-hydrogen`,
-verified against current Google documentation. Audio defaults are `gpt-transcribe`
-and `gpt-4o-mini-tts`, checked against current OpenAI documentation.
-
-Configure keys via environment variables/.env or the optional Windows credential
-store. Launch the target manually, supply `--allow-window`, run dry-run first, then
-use supervised `--live`. See README for commands and privacy implications.
-
-## Performance and limits
-
-Screenshots are resized to fit 1600 × 1000, kept off disk in the new path and sent
-only to the selected provider. Claude history drops older image payloads while
-preserving tool-result ordering. Hash comparison detects repeated unchanged screens;
-it does not omit necessary verification images. Qt requests run in worker threads.
-
-Remaining work includes native Claude/OpenAI computer tools, routing by role and
-cost, dollar reservations, streaming, persisted task recovery, context summarization,
-multi-monitor/DPI validation, UI Automation, native launch/focus management, Adobe
-hybrid precision, asset generation, deeper Photoshop perception, realtime/VAD/full
-voice conversation, and the remaining premium UI features. See IMPLEMENTATION.md.
-
-All live A–G evidence is tracked in ACCEPTANCE.md. The full product must not be
-represented as complete until these features and real workflows are verified.
+Implementation commit: bd530e5. The previous foundation commits are b60a21a and ae44d3d. The accompanying documentation commit is recorded in Git history and the delivery response.

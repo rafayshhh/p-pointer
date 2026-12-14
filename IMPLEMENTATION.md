@@ -1,43 +1,21 @@
-# P-Pointer 2.0 implementation checklist
+# Implementation status — 2026-12-14
 
-Baseline: clean working tree at `883847f`; 28 offline tests passed on 2026-12-13.
-Existing source, diagnostics, tests, dependencies, local documentation and history inspected.
+The continuation replaces the earlier foundation-only scope with working offline-testable implementations. Live quality and provider compatibility remain separate acceptance gates.
 
-## Verified checkpoints
-- [x] Repository inspection and baseline.
-- [x] Provider-independent action contract; custom vision adapters for three providers (offline verified).
-- [x] Guarded single-action engine, cancellation, pause/replan/resume, action/time/token budgets.
-- [x] Windows foreground/process and pointer ownership checks; held-input cleanup (offline verified).
-- [x] Photoshop brief and critique guidance (not live-validated Photoshop expertise).
-- [x] Opt-in recording and transcription UI; programmatic speech synthesis (live audio untested).
-- [x] Optional responsive Qt control center; broader premium UI requirements remain pending.
-- [x] Expanded offline tests and public setup/acceptance/security documentation.
-- [ ] Live acceptance tests A–G (record each result separately).
-- [x] Commit and synchronize this tested foundation milestone (`b60a21a`, pushed to `origin/main`).
+| Area | Delivered | Remaining live validation |
+|---|---|---|
+| Provider architecture | Official SDK adapters, common schema, catalogs, streaming, native/custom modes, retries/cancellation | Account/model compatibility for each native tool |
+| Routing | Single/auto/custom roles, capability filters, cost/latency metadata, explicit provider consent and fallback | Tune metadata against real workloads |
+| Desktop execution | DPI/virtual coordinates, window discovery/activation, allowlisted app launching, Unicode, region capture, segmented drag, focused password detection | Physical Notepad and multi-monitor hardware cases |
+| Task orchestration | Milestones, bounded observed memory, context rotation, revisions, pause/replan, encrypted crash recovery, budgets | Long real sessions and unexpected dialogs |
+| Photoshop | Physical workflow guidance, creative reports, bounded visual critique, workflow categories, typed UXP panel | Actual editable PSD/PNG and design-quality acceptance |
+| Assets | Rights/provenance, validated imports, metadata stripping, OpenAI/Gemini generation/edit adapters, smart-object placement instructions | Live provider output and Photoshop placement |
+| Voice | Explicit recording, devices, local VAD, streaming file transcription, optional local/API speech, stop interruption, bounded realtime adapters/CLI | Microphone recognition, latency, Urdu quality and live revision |
+| UI | Qt workers, settings/key vault, model catalog, history/resume, revisions, preview, milestones, output list, compact controls | Physical workflow usability and additional visual refinement |
+| Privacy/security | No startup capture, reviewed input, scope checks, sanitization, DPAPI, opt-in persistence, typed UXP operations | Protected desktop/elevated app handling remains manual |
+| Performance/cost | Resized/cropped images, unchanged hashes, bounded contexts, lazy SDKs, async workers, per-provider ledger | Real latency/cost calibration; no claim of server image deduplication |
+| Testing/docs | Python and Node contract/regression tests, example config/plans, setup/privacy/acceptance docs | Recorded live acceptance suite |
 
-## Remaining scope (do not imply completion)
-Native OpenAI/Claude computer tools, automatic role routing, provider streaming,
-hard monetary reservation, persisted resume, multi-monitor actuation, UI Automation,
-Adobe hybrid integration, asset generation, realtime voice and Gemini Live require
-separate verified implementations. Custom vision tools are not native computer use.
+Intentional limits: physical approval stays enabled; model text alone never proves success. Native multi-action batches fail closed. UXP precision supports six operations, not arbitrary Photoshop scripting. The default image/audio utilities are independent of task billing. UI advanced routing uses validated JSON. Full-display native observations are still sent as required by protocol. No local GPU or background microphone service is introduced.
 
-## Verification notes
-
-- Baseline: 28 offline tests. Expanded suite: 55 passing tests, including SDK contracts, strict actions,
-  focus/target ownership, cancellation, evidence-only completion, token budgets,
-  voice opt-in and Qt worker responsiveness.
-- Official installed SDKs expose Responses, Messages, Interactions and Audio methods.
-- `pip check`: no broken requirements. PySide6 imports successfully.
-- No API credentials present in the inspected project/environment.
-- Notepad launch through the desktop helper failed with an expired continuation;
-  fresh window discovery returned no targetable Notepad. No physical input claimed.
-- Photoshop not detected in checked locations. See ACCEPTANCE.md for A–G status.
-- Qt rendered offscreen for inspection; this is not a physical desktop acceptance test.
-
-## Findings
-The old loop mistakes no actions for completion, executes batches against stale
-screenshots, logs prompts, and does not validate foreground identity. Coordinate
-extraction defaults malformed targets to screen center. Held inputs are not cleaned
-up on stop. Unicode fallback silently drops characters when clipboard is missing.
-Existing Gemini Interactions API and gemini-4-hydrogen examples match current
-Google documentation; preserve that compatibility surface.
+Next work requiring prerequisites: configure authorized models, run acceptance A/G; install Photoshop and the optional UXP panel, run B–E; benchmark real displays and audio devices. Preserve result evidence and never substitute mocks for those gates.
