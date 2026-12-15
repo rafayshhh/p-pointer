@@ -2,7 +2,9 @@
 
 # P-Pointer 2.0
 
-A supervised Windows desktop and creative operator with OpenAI, Claude and Gemini adapters, routed planning, persistent recovery, optional voice and a Qt control center. Physical actions require review; completion requires outcome verification. The MIT license, branding and original Gemini diagnostics are preserved.
+P-Pointer is a Windows desktop assistant for supervised tasks, including creative work in Photoshop. Choose a target window, review the proposed actions and verify the result from the Qt control center.
+
+**Before your first run**, open a blank document with no sensitive information. Dry-run mode keeps physical input disabled but can still send screen observations to your selected provider. Review [security and data handling](SECURITY.md) before connecting an account.
 
 ## Windows installation
 
@@ -11,11 +13,17 @@ Use Python 3.11+ on an unlocked interactive desktop. The verified environment us
 ```powershell
 python -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements-desktop.txt
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 .\venv\Scripts\python.exe main.py --gui
 ```
 
-requirements.txt installs the CLI/provider engine; requirements-desktop.txt adds Qt, audio, Credential Manager and UI Automation. requirements-windows.txt pins the verified Windows environment. Always invoke the project virtual environment: the system Python may lack its dependencies.
+Choose the dependency set that matches your workflow. Run commands with the project virtual environment.
+
+| File | Use |
+| --- | --- |
+| [requirements.txt](requirements.txt) | Command-line interface and provider engine |
+| [requirements-desktop.txt](requirements-desktop.txt) | Desktop interface, audio, Credential Manager and UI Automation |
+| [requirements-windows.txt](requirements-windows.txt) | Pinned Windows environment |
 
 Store keys through Settings → credential vault, or environment variables / local .env. Settings JSON rejects API-key fields.
 
@@ -26,6 +34,12 @@ Store keys through Settings → credential vault, or environment variables / loc
 | Gemini | GEMINI_API_KEY | GEMINI_MODEL; CLI default gemini-4-hydrogen | Interactions custom vision tool; native computer use |
 
 Choose an account-accessible model supporting the selected tool mode. Test / Models queries availability without a screenshot; listing does not certify vision/native-tool support. Provider contracts are tested offline; account/model compatibility requires live credentials. Native action batches are rejected.
+
+## First dry run
+
+1. Select a provider and use **Test / Models** to check access. Choose a model compatible with the selected tool mode.
+2. Select the blank document window, leave physical control unchecked and request a short edit.
+3. Review the screenshot and proposed target. Stop if the wrong window is visible. In dry-run mode the document should remain unchanged.
 
 ## Start and control tasks
 
